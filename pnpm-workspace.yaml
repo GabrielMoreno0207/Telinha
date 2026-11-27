@@ -1,0 +1,7 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+
+# Pacotes que podem rodar script de instalação (pnpm 10 bloqueia por padrão).
+onlyBuiltDependencies:
+  - esbuild

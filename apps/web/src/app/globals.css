@@ -1,0 +1,52 @@
+@import "tailwindcss";
+
+@theme {
+  --color-fundo: #1b1f26;
+  --color-painel: #15181e;
+  --color-superficie: #232833;
+  --color-superficie-2: #2e3440;
+  --color-borda: #2c323d;
+  --color-palco: #0b0f14;
+  --color-texto: #eceef2;
+  --color-suave: #a3aab8;
+  --color-apagado: #8b93a3;
+  --color-destaque: #5ee6b0;
+  --color-destaque-claro: #8ff0c9;
+  --color-aovivo: #ff5d4d;
+  --color-anotacao: #ffc24b;
+
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+  --font-display: var(--font-space-grotesk), var(--font-inter), sans-serif;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  background: var(--color-fundo);
+  color: var(--color-texto);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-destaque);
+  outline-offset: 2px;
+}
+
+/* Reações flutuantes: sobem pelo palco balançando e somem. */
+@keyframes reacao-sobe {
+  0% { transform: translate(-50%, 0) scale(0.5); opacity: 0; }
+  10% { transform: translate(-50%, -6cqh) scale(1.1); opacity: 1; }
+  35% { transform: translate(calc(-50% + 12px), -28cqh) scale(1); }
+  65% { transform: translate(calc(-50% - 12px), -52cqh) scale(1); opacity: 1; }
+  100% { transform: translate(-50%, -78cqh) scale(0.9); opacity: 0; }
+}
+.reacao-sobe {
+  animation: reacao-sobe 2.6s ease-out forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .reacao-sobe { animation: none; opacity: 0.9; }
+}

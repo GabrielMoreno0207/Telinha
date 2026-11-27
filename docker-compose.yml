@@ -1,0 +1,111 @@
+# Telinha inteira no Docker, num PC só (Windows, Mac ou Linux).
+#
+#   1. node scripts/gerar-env.mjs     cria o .env com segredos aleatórios
+#   2. docker compose up -d --build   sobe tudo (a primeira vez demora uns minutos)
+#   3. http://localhost:3000
+#
+# Para programar com recarga automática, use o modo dev do README
+# (pnpm livekit:desktop + pnpm dev) em vez deste arquivo.
+name: telinha
+
+include:
+  - infra/dados.yml # Postgres, Redis e armazenamento de arquivos (RustFS)
+
+x-banco: &banco postgres://telinha:telinha@postgres:5432/telinha
+
+services:
+  livekit:
+    image: livekit/livekit-server:latest
+    # TELINHA_IP: o IP que o navegador usa para a mídia. 127.0.0.1 = só este PC.
+    command: --dev --bind 0.0.0.0 --node-ip ${TELINHA_IP:-127.0.0.1}
+    ports:
+      - "7880:7880"
+      - "7881:7881"
+      - "7882:7882/udp"
+    environment:
+      # Avisos de entrou/saiu/sala fechou para o bot (resumo do /tela no Discord).
+      LIVEKIT_CONFIG: |
+        keys:
+          devkey: secret
+        webhook:
+          api_key: devkey
+          urls:
+            - http://bot:3002/livekit
+    restart: unless-stopped
+
+  # Cria ou atualiza as tabelas e termina. O web e o gateway esperam por ele.
+  migrar:
+    build: { context: ., dockerfile: infra/node.Dockerfile }
+    image: telinha-node
+    command: pnpm --filter @telinha/db db:migrar
+    environment:
+      DATABASE_URL: *banco
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"
+
+  web:
+    build: { context: ., dockerfile: apps/web/Dockerfile }
+    ports:
+      - "3000:3000"
+    environment:
+      HOSTNAME: 0.0.0.0
+      DATABASE_URL: *banco
+      NEXTAUTH_URL: http://localhost:3000
+      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET:?rode node scripts/gerar-env.mjs}
+      GATEWAY_SECRET: ${GATEWAY_SECRET:?rode node scripts/gerar-env.mjs}
+      GATEWAY_URL_PUBLICO: http://localhost:3001
+      LIVEKIT_URL: ws://localhost:7880
+      LIVEKIT_API_KEY: devkey
+      LIVEKIT_API_SECRET: secret
+      # "Entrar como" sem senha: bom para testar no seu PC. Desligue (0) se abrir para a rede.
+      TELINHA_LOGIN_DEV: ${TELINHA_LOGIN_DEV:-1}
+      DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID:-}
+      DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET:-}
+      # O servidor fala com o armazenamento pela rede do Docker; os links vão para o navegador.
+      S3_ENDPOINT: http://arquivos:9000
+      S3_ENDPOINT_PUBLICO: http://localhost:9000
+      S3_REGIAO: us-east-1
+      S3_BUCKET: telinha
+      S3_CHAVE: telinha
+      S3_SEGREDO: telinha-dev-segredo
+      S3_CORS_ORIGENS: http://localhost:3000,http://127.0.0.1:3000
+      DISCORD_WEBHOOK_CLIPES: ${DISCORD_WEBHOOK_CLIPES:-}
+      DISCORD_LIMITE_MB: ${DISCORD_LIMITE_MB:-10}
+      CLIPE_VALIDADE_MIN: ${CLIPE_VALIDADE_MIN:-60}
+    depends_on:
+      migrar: { condition: service_completed_successfully }
+      arquivos: { condition: service_started }
+    restart: unless-stopped
+
+  gateway:
+    image: telinha-node
+    command: pnpm --filter @telinha/gateway start
+    ports:
+      - "3001:3001"
+    environment:
+      PORTA: "3001"
+      ORIGENS: http://localhost:3000,http://127.0.0.1:3000
+      DATABASE_URL: *banco
+      REDIS_URL: redis://redis:6379
+      GATEWAY_SECRET: ${GATEWAY_SECRET:?rode node scripts/gerar-env.mjs}
+    depends_on:
+      migrar: { condition: service_completed_successfully }
+      redis: { condition: service_started }
+    restart: unless-stopped
+
+  # Sem DISCORD_TOKEN no .env, o bot avisa e para (sem ficar reiniciando).
+  bot:
+    image: telinha-node
+    command: pnpm --filter @telinha/bot start
+    environment:
+      DISCORD_TOKEN: ${DISCORD_TOKEN:-}
+      DISCORD_GUILD_ID: ${DISCORD_GUILD_ID:-}
+      TELINHA_URL: http://localhost:3000
+      DATABASE_URL: *banco
+      LIVEKIT_API_KEY: devkey
+      LIVEKIT_API_SECRET: secret
+      BOT_PORTA: "3002"
+    depends_on:
+      migrar: { condition: service_completed_successfully }
+    restart: on-failure

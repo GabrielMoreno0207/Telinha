@@ -1,0 +1,25 @@
+# LiveKit em modo dev: chave "devkey", segredo "secret", sem TURN.
+# Serve só para rodar local. Não exponha este servidor na internet.
+#
+# network_mode: host deixa o LiveKit usar a faixa UDP de mídia sem
+# mapear porta por porta. No Linux funciona direto. No Docker Desktop
+# (Windows/Mac) é preciso ligar "Enable host networking" em
+# Settings > Resources > Network (Docker Desktop 4.34+).
+name: telinha
+include:
+  - dados.yml # Postgres e Redis
+services:
+  livekit:
+    image: livekit/livekit-server:latest
+    command: --dev --bind 0.0.0.0
+    network_mode: host
+    environment:
+      # Avisos de "alguém entrou/saiu" e "sala fechou" para o bot (resumo no Discord).
+      LIVEKIT_CONFIG: |
+        keys:
+          devkey: secret
+        webhook:
+          api_key: devkey
+          urls:
+            - http://localhost:3002/livekit
+    restart: unless-stopped

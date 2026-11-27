@@ -1,0 +1,26 @@
+# Variante para Docker Desktop (Windows/Mac) sem "host networking".
+# Mapeia as portas e anuncia TELINHA_IP como IP de mídia (padrão 127.0.0.1,
+# só o próprio PC). Para testar pelo celular na mesma rede, use o IP do PC:
+#   TELINHA_IP=192.168.0.10 pnpm livekit:desktop
+# Em Linux/VPS use docker-compose.yml.
+name: telinha
+include:
+  - dados.yml # Postgres e Redis
+services:
+  livekit:
+    image: livekit/livekit-server:latest
+    command: --dev --bind 0.0.0.0 --node-ip ${TELINHA_IP:-127.0.0.1}
+    ports:
+      - "7880:7880"     # sinalização (WebSocket)
+      - "7881:7881"     # mídia via TCP
+      - "7882:7882/udp" # mídia via UDP
+    environment:
+      # Avisos de "alguém entrou/saiu" e "sala fechou" para o bot (resumo no Discord).
+      LIVEKIT_CONFIG: |
+        keys:
+          devkey: secret
+        webhook:
+          api_key: devkey
+          urls:
+            - http://host.docker.internal:3002/livekit
+    restart: unless-stopped

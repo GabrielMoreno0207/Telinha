@@ -1,0 +1,44 @@
+# Postgres, Redis e armazenamento de arquivos (S3) de desenvolvimento, incluídos pelos dois compose de dev.
+# Postgres na 5433 (não na 5432) para não brigar com um Postgres instalado no PC.
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: telinha
+      POSTGRES_PASSWORD: telinha
+      POSTGRES_DB: telinha
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_dados:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U telinha"]
+      interval: 3s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    restart: unless-stopped
+
+  # Arquivos anexados no chat, compatível com S3. RustFS no lugar do MinIO,
+  # que parou de publicar imagens Docker da versão comunitária.
+  # Console em http://localhost:9001.
+  arquivos:
+    image: rustfs/rustfs:latest
+    environment:
+      RUSTFS_ACCESS_KEY: telinha
+      RUSTFS_SECRET_KEY: telinha-dev-segredo
+      RUSTFS_CONSOLE_ENABLE: "true"
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - arquivos_dados:/data
+    restart: unless-stopped
+
+volumes:
+  postgres_dados:
+  arquivos_dados:

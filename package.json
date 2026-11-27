@@ -1,0 +1,26 @@
+{
+  "name": "telinha",
+  "private": true,
+  "packageManager": "pnpm@10.34.9",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "livekit": "docker compose -f infra/docker-compose.yml up",
+    "livekit:down": "docker compose -p telinha down",
+    "livekit:desktop": "docker compose -f infra/docker-compose.desktop.yml up",
+    "db:migrar": "pnpm --filter @telinha/db db:migrar",
+    "db:gerar": "pnpm --filter @telinha/db db:gerar",
+    "db:studio": "pnpm --filter @telinha/db db:studio",
+    "docker": "docker compose up -d --build",
+    "docker:parar": "docker compose down",
+    "gerar-env": "node scripts/gerar-env.mjs"
+  },
+  "devDependencies": {
+    "turbo": "^2.11.13"
+  }
+}

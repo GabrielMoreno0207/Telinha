@@ -1,0 +1,126 @@
+# Telinha em produção numa VPS Linux: web + LiveKit + Caddy (HTTPS).
+# Guia completo: infra/producao/DEPLOY.md
+#
+# Tudo em network_mode: host. O Caddy atende a porta 443 e separa pelo
+# nome (SNI): o domínio do app vai para o Next, o do LiveKit para o
+# servidor de sinalização, e o do TURN para o TURN/TLS do LiveKit. Assim
+# quem está numa rede que só libera a 443 também consegue assistir.
+name: telinha
+
+services:
+  caddy:
+    image: livekit/caddyl4:latest # Caddy com o módulo layer4
+    command: run --config /etc/caddy.yaml --adapter yaml
+    network_mode: host
+    restart: unless-stopped
+    configs:
+      - source: caddy
+        target: /etc/caddy.yaml
+    volumes:
+      - caddy_data:/data # certificados
+
+  livekit:
+    image: livekit/livekit-server:latest
+    command: --config /etc/livekit.yaml
+    network_mode: host
+    restart: unless-stopped
+    configs:
+      - source: livekit
+        target: /etc/livekit.yaml
+
+  web:
+    build:
+      context: ../..
+      dockerfile: apps/web/Dockerfile
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      HOSTNAME: 127.0.0.1 # só o Caddy fala com o Next
+      PORT: "3000"
+      LIVEKIT_URL: wss://${LIVEKIT_DOMINIO:?defina no .env}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:?defina no .env}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?defina no .env}
+
+configs:
+  livekit:
+    content: |
+      port: 7880
+      log_level: info
+      rtc:
+        tcp_port: 7881
+        port_range_start: 50000
+        port_range_end: 60000
+        use_external_ip: true # descobre o IP público da VPS via STUN
+        enable_loopback_candidate: false
+      turn:
+        enabled: true
+        domain: ${TURN_DOMINIO:?defina no .env}
+        tls_port: 5349 # o Caddy termina o TLS na 443 e repassa para cá
+        udp_port: 3478
+        external_tls: true
+      keys:
+        ${LIVEKIT_API_KEY}: ${LIVEKIT_API_SECRET}
+
+  caddy:
+    content: |
+      logging:
+        logs:
+          default:
+            level: INFO
+      storage:
+        module: file_system
+        root: /data
+      apps:
+        http:
+          servers:
+            # Porta 80: só redireciona para HTTPS (e atende o desafio do Let's Encrypt).
+            redirecionar:
+              listen: [":80"]
+              routes:
+                - handle:
+                    - handler: static_response
+                      status_code: 308
+                      headers:
+                        Location: ["https://{http.request.host}{http.request.uri}"]
+        tls:
+          certificates:
+            automate:
+              - ${APP_DOMINIO:?defina no .env}
+              - ${LIVEKIT_DOMINIO}
+              - ${TURN_DOMINIO}
+        layer4:
+          servers:
+            main:
+              listen: [":443"]
+              routes:
+                - match:
+                    - tls:
+                        sni: ["${TURN_DOMINIO}"]
+                  handle:
+                    - handler: tls
+                    - handler: proxy
+                      upstreams:
+                        - dial: ["localhost:5349"]
+                - match:
+                    - tls:
+                        sni: ["${LIVEKIT_DOMINIO}"]
+                  handle:
+                    - handler: tls
+                      connection_policies:
+                        - alpn: ["http/1.1"]
+                    - handler: proxy
+                      upstreams:
+                        - dial: ["localhost:7880"]
+                - match:
+                    - tls:
+                        sni: ["${APP_DOMINIO}"]
+                  handle:
+                    - handler: tls
+                      connection_policies:
+                        - alpn: ["http/1.1"]
+                    - handler: proxy
+                      upstreams:
+                        - dial: ["localhost:3000"]
+
+volumes:
+  caddy_data:

@@ -1,0 +1,4 @@
+# Fim de linha LF no repositório (Docker e scripts rodam em Linux).
+* text=auto eol=lf
+*.svg text eol=lf
+*.png binary
